@@ -1,0 +1,11 @@
+# Local secrets and generated config. Never commit.
+deploy/local/.env
+deploy/local/generated/
+
+# macOS
+.DS_Store
+
+# FMS service
+deploy/local/.fms-jwt-secret
+fms-service/target/
+deploy/local/.fms-vm-jwt-secret

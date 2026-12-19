@@ -1,0 +1,23 @@
+# Local single-node Kubernetes cluster (k3s inside Docker), matching the VM target.
+# UNTESTED: written before k3d was installed on this machine. Verify with: k3d cluster create --config deploy/local/k3d-config.yaml
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: aira-fms
+servers: 1
+agents: 0
+ports:
+  - port: 8443:443        # HTTPS entry point (host 8443 -> cluster 443)
+    nodeFilters:
+      - loadbalancer
+options:
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik          # Gateway API replaces the bundled ingress
+        nodeFilters:
+          - server:*
+      - arg: --secrets-encryption       # encrypt Secrets at rest, as on the VM
+        nodeFilters:
+          - server:*
+# Differences from the VM: default flannel is used locally. Cilium and NetworkPolicy
+# enforcement are tested on the VM (see docs/architecture/kubernetes-deployment-design.md).

@@ -1,0 +1,226 @@
+# AIRA FMS POC stack for single-node k3s: PostgreSQL, OpenBao, SeaweedFS, ClamAV.
+# Secrets are NOT in this file. scripts/vm-secrets.sh creates them on the VM:
+#   fms-postgres (POSTGRES_PASSWORD), fms-seaweed (WEED_JWT_* env + s3.json)
+# Single namespace for the POC. The design doc's five-namespace split comes with the hub deployment.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aira-fms
+---
+# ---------- PostgreSQL ----------
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: postgres, namespace: aira-fms }
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16.16-alpine
+          env:
+            - { name: POSTGRES_DB, value: aira_fms }
+            - { name: POSTGRES_USER, value: aira_fms }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: fms-postgres, key: POSTGRES_PASSWORD } }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe: { exec: { command: ["pg_isready", "-U", "aira_fms", "-d", "aira_fms"] }, periodSeconds: 5 }
+          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 10Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, namespace: aira-fms }
+spec: { selector: { app: postgres }, ports: [{ port: 5432 }] }
+---
+# ---------- OpenBao (server mode, file storage, manual unseal) ----------
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: openbao-config, namespace: aira-fms }
+data:
+  config.hcl: |
+    ui = false
+    disable_mlock = true
+    storage "raft" {
+      path    = "/openbao/data"
+      node_id = "fms-1"
+    }
+    listener "tcp" {
+      address = "0.0.0.0:8200"
+      tls_disable = 1
+    }
+    api_addr     = "http://openbao:8200"
+    cluster_addr = "http://openbao-0.openbao:8201"
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: openbao, namespace: aira-fms }
+spec:
+  serviceName: openbao
+  replicas: 1
+  selector: { matchLabels: { app: openbao } }
+  template:
+    metadata: { labels: { app: openbao } }
+    spec:
+      containers:
+        - name: openbao
+          image: openbao/openbao:2.7.3
+          args: ["server", "-config=/etc/openbao/config.hcl"]
+          ports: [{ containerPort: 8200 }]
+          # 200/204/429/472/473/501/503 all mean "running"; sealed/uninitialised must not make the pod unready
+          readinessProbe: { httpGet: { path: "/v1/sys/health?standbyok=true&sealedcode=200&uninitcode=200", port: 8200 }, periodSeconds: 5 }
+          resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 256Mi } }
+          volumeMounts:
+            - { name: data, mountPath: /openbao/data }
+            - { name: config, mountPath: /etc/openbao }
+      volumes: [{ name: config, configMap: { name: openbao-config } }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 1Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: openbao, namespace: aira-fms }
+spec: { selector: { app: openbao }, ports: [{ port: 8200 }] }
+---
+# ---------- SeaweedFS (single process: master + volume + filer + S3) ----------
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: seaweedfs, namespace: aira-fms }
+spec:
+  serviceName: seaweedfs
+  replicas: 1
+  selector: { matchLabels: { app: seaweedfs } }
+  template:
+    metadata: { labels: { app: seaweedfs } }
+    spec:
+      containers:
+        - name: seaweedfs
+          image: chrislusf/seaweedfs:4.58
+          args:
+            - server
+            - -dir=/data
+            - -master.volumeSizeLimitMB=1024
+            - -master.defaultReplication=000
+            - -filer
+            - -s3
+            - -s3.config=/etc/seaweedfs/s3.json
+            - -ip.bind=0.0.0.0
+          envFrom: [{ secretRef: { name: fms-seaweed-env } }]
+          ports: [{ containerPort: 8333 }, { containerPort: 9333 }]
+          readinessProbe: { tcpSocket: { port: 8333 }, periodSeconds: 5, initialDelaySeconds: 10 }
+          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: s3conf, mountPath: /etc/seaweedfs, readOnly: true }
+      volumes: [{ name: s3conf, secret: { secretName: fms-seaweed-s3 } }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 40Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: seaweedfs, namespace: aira-fms }
+spec: { selector: { app: seaweedfs }, ports: [{ name: s3, port: 8333 }, { name: master, port: 9333 }] }
+---
+# ---------- ClamAV ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: clamav, namespace: aira-fms }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: clamav } }
+  template:
+    metadata: { labels: { app: clamav } }
+    spec:
+      containers:
+        - name: clamav
+          image: clamav/clamav-debian:stable
+          env: [{ name: CLAMAV_NO_FRESHCLAMD, value: "false" }]
+          ports: [{ containerPort: 3310 }]
+          startupProbe: { exec: { command: ["clamdcheck.sh"] }, periodSeconds: 10, failureThreshold: 60 }
+          readinessProbe: { exec: { command: ["clamdcheck.sh"] }, periodSeconds: 30, timeoutSeconds: 10 }
+          resources: { requests: { cpu: 200m, memory: 1Gi }, limits: { memory: 2560Mi } }
+          volumeMounts: [{ name: db, mountPath: /var/lib/clamav }]
+      volumes: [{ name: db, persistentVolumeClaim: { claimName: clamav-db } }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: clamav-db, namespace: aira-fms }
+spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 3Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: clamav, namespace: aira-fms }
+spec: { selector: { app: clamav }, ports: [{ port: 3310 }] }
+---
+# ---------- Network isolation: default deny ingress, then only what the hub-side service needs ----------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-ingress, namespace: aira-fms }
+spec: { podSelector: {}, policyTypes: [Ingress] }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-from-fms-api, namespace: aira-fms }
+spec:
+  podSelector: { matchExpressions: [{ key: app, operator: In, values: [postgres, openbao, seaweedfs, clamav] }] }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { role: fms-api } } }]
+    # bootstrap/admin jobs
+    - from: [{ podSelector: { matchLabels: { role: fms-admin } } }]
+---
+# ---------- FMS API (jar delivered to /opt/fms on the node; no registry needed for the POC) ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: fms-api, namespace: aira-fms }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: fms-api } }
+  template:
+    metadata: { labels: { app: fms-api, role: fms-api } }
+    spec:
+      containers:
+        - name: fms-api
+          image: eclipse-temurin:17-jre
+          command: ["java", "-jar", "/opt/fms/fms-service.jar"]
+          env:
+            - { name: JAVA_TOOL_OPTIONS, value: "-Xmx512m" }
+            - { name: FMS_DB_URL, value: "jdbc:postgresql://postgres:5432/aira_fms" }
+            - { name: FMS_S3_ENDPOINT, value: "http://seaweedfs:8333" }
+            - { name: FMS_BAO_ADDR, value: "http://openbao:8200" }
+            - { name: FMS_CLAM_HOST, value: "clamav" }
+          envFrom: [{ secretRef: { name: fms-app-env } }]
+          ports: [{ containerPort: 9191 }]
+          readinessProbe: { httpGet: { path: /actuator/health, port: 9191 }, initialDelaySeconds: 20, periodSeconds: 10 }
+          resources: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 900Mi } }
+          volumeMounts: [{ name: jar, mountPath: /opt/fms, readOnly: true }]
+      volumes: [{ name: jar, hostPath: { path: /opt/fms, type: Directory } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: fms-api, namespace: aira-fms }
+spec: { selector: { app: fms-api }, ports: [{ port: 9191 }] }
+---
+# Admin access for tests: NodePort on the VM only. ufw blocks it from outside; reach it through an SSH tunnel.
+apiVersion: v1
+kind: Service
+metadata: { name: fms-api-node, namespace: aira-fms }
+spec: { type: NodePort, selector: { app: fms-api }, ports: [{ port: 9191, nodePort: 30191 }] }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-fms-api-ingress, namespace: aira-fms }
+spec:
+  podSelector: { matchLabels: { app: fms-api } }
+  policyTypes: [Ingress]
+  ingress: [{ ports: [{ port: 9191 }] }]
