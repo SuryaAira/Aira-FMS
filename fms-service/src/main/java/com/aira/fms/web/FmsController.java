@@ -36,8 +36,9 @@ public class FmsController {
     }
 
     @GetMapping("/document-links/{id}/view")
-    public ResponseEntity<byte[]> view(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        var v = docs.view(Actor.from(jwt), id);
+    public ResponseEntity<byte[]> view(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                       @RequestHeader(value = "X-Access-Reason", required = false) String reason) {
+        var v = docs.view(Actor.from(jwt), id, cleanReason(reason));
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(v.contentType()))
             .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + v.name() + "\"")
             .header(HttpHeaders.CACHE_CONTROL, "no-store").header("X-Content-Type-Options", "nosniff")
@@ -61,6 +62,15 @@ public class FmsController {
     @GetMapping("/document-links/{id}/history")
     public List<Map<String, Object>> history(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return docs.history(Actor.from(jwt), id);
+    }
+
+    /** URL-decoded, single line, at most 200 characters: the audit trail stores it as written. */
+    static String cleanReason(String raw) {
+        if (raw == null) return null;
+        String r;
+        try { r = java.net.URLDecoder.decode(raw, java.nio.charset.StandardCharsets.UTF_8); } catch (IllegalArgumentException e) { r = raw; }
+        r = r.replaceAll("[\\p{Cntrl}]", " ").trim();
+        return r.length() > 200 ? r.substring(0, 200) : r;
     }
 
     @ExceptionHandler(ClamAvClient.ScannerUnavailableException.class)

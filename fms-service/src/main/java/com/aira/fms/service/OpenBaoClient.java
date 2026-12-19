@@ -19,6 +19,19 @@ public class OpenBaoClient {
 
     public record DataKey(byte[] plaintext, String wrapped) {}
 
+    /** The app token is periodic: renewing within each period keeps it alive indefinitely. Runs daily and at start-up. */
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay = 60_000, fixedDelay = 86_400_000)
+    public void renewSelf() {
+        try {
+            http.post().uri("/v1/auth/token/renew-self").body(java.util.Map.of()).retrieve().toBodilessEntity();
+            log.info("OpenBao token renewed");
+        } catch (Exception e) {
+            log.warn("OpenBao token renewal failed: {}", e.getClass().getSimpleName());
+        }
+    }
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OpenBaoClient.class);
+
     @SuppressWarnings("unchecked")
     public DataKey newDataKey() {
         Map<String, Object> r = http.post().uri("/v1/transit/datakey/plaintext/{k}", key)

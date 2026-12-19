@@ -101,24 +101,24 @@ public class DocumentService {
     public List<Map<String, Object>> reviewQueue(Actor a, String status) {
         requireReviewer(a);
         String st = status == null ? "PENDING_REVIEW" : status;
-        String scope = scopeSql(a);
+        Scope sc = scope(a);
         return jdbc.queryForList("""
             SELECT l.id AS "linkId", l.status, l.client_id AS "clientId", d.candidate_id AS "candidateId",
                    d.doc_type AS "docType", v.original_name AS "name", l.created_at AS "submittedAt"
             FROM document_link l JOIN document d ON d.id=l.document_id JOIN document_version v ON v.id=l.version_id
             WHERE l.status=? AND
-            """ + " " + scope + " ORDER BY l.created_at", st);
+            """ + " " + sc.sql() + " ORDER BY l.created_at", st, sc.value());
     }
 
     public record Viewed(byte[] data, String contentType, String name) {}
 
     @Transactional
-    public Viewed view(Actor a, UUID linkId) {
+    public Viewed view(Actor a, UUID linkId, String reason) {
         var l = scopedLink(a, linkId);
         byte[] blob = store.get((String) l.get("object_key"));
         byte[] plain = crypto.decrypt(bao.unwrap((String) l.get("wrapped_dek")), blob, l.get("version_id").toString());
         if (!sha256(plain).equals(l.get("sha256"))) throw new IllegalStateException("integrity check failed");
-        audit.record(a, "DOCUMENT_VIEWED", "document_link", linkId.toString(), "");
+        audit.record(a, "DOCUMENT_VIEWED", "document_link", linkId.toString(), reason == null || reason.isBlank() ? "" : "reason=" + reason);
         return new Viewed(plain, (String) l.get("content_type"), (String) l.get("original_name"));
     }
 
@@ -145,14 +145,14 @@ public class DocumentService {
         if (!a.canReview()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden_action");
     }
 
-    /** SQL fragment limiting rows to what this actor may see. Values come from the verified token, escaped by quoting. */
-    private String scopeSql(Actor a) {
-        if (a.hasRole("ACCOUNT_ADMIN") && a.accountId() != null) return "l.account_id=" + lit(a.accountId());
-        if (a.clientId() != null) return "l.client_id=" + lit(a.clientId());
-        return "false";
-    }
+    /** Which rows this actor may see. The column is fixed text; the value is always a bound parameter. */
+    private record Scope(String sql, String value) {}
 
-    private static String lit(String s) { return "'" + s.replace("'", "''") + "'"; }
+    private Scope scope(Actor a) {
+        if (a.hasRole("ACCOUNT_ADMIN") && a.accountId() != null) return new Scope("l.account_id=?", a.accountId());
+        if (a.clientId() != null) return new Scope("l.client_id=?", a.clientId());
+        return new Scope("l.client_id=? AND false", "");
+    }
 
     /** Out-of-scope links look like missing ones (404), so ids cannot be probed. */
     private Map<String, Object> scopedLink(Actor a, UUID linkId) {
@@ -160,7 +160,7 @@ public class DocumentService {
         List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT l.id, l.account_id, l.client_id, l.status, l.version_id, v.object_key, v.wrapped_dek, v.sha256, v.content_type, v.original_name
             FROM document_link l JOIN document_version v ON v.id=l.version_id WHERE l.id=? AND
-            """ + " " + scopeSql(a), linkId);
+            """ + " " + scope(a).sql(), linkId, scope(a).value());
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "not_found");
         return rows.get(0);
     }
