@@ -130,8 +130,16 @@ body#keycloak-bg {
 }
 
 .pf-v5-c-button.pf-m-control {
-  background: transparent;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--aira-muted);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-left: 0;
   border-radius: 0 10px 10px 0;
+}
+
+.pf-v5-c-button.pf-m-control:hover,
+.pf-v5-c-button.pf-m-control:focus {
+  color: var(--aira-primary);
 }
 
 /* Links and helper text */
