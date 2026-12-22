@@ -4,10 +4,12 @@
 
 :root {
   --aira-primary: #6366f1;
-  --aira-primary-hover: #4f46e5;
+  --aira-primary-dark: #4f46e5;
+  --aira-accent: #8b5cf6;
   --aira-text: #0f172a;
   --aira-muted: #475569;
   --aira-danger: #dc2626;
+  --aira-field-border: rgba(15, 23, 42, 0.16);
 }
 
 html.login-pf body#keycloak-bg,
@@ -15,54 +17,102 @@ body#keycloak-bg {
   background: #e2e8f0 url("../img/bg.jpg") center center / cover no-repeat fixed;
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--aira-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A soft veil so the card and the logo read clearly on the photo */
+body#keycloak-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 45%, rgba(15, 23, 42, 0.12) 100%);
+  pointer-events: none;
 }
 
 .pf-v5-c-login {
   background: transparent;
+  position: relative;
 }
 
 .pf-v5-c-login__container {
-  grid-template-columns: minmax(0, 440px);
+  grid-template-columns: minmax(0, 432px);
   justify-content: center;
-  padding: 24px 16px;
+  align-content: center;
+  padding: 32px 16px;
 }
 
-/* Logo in place of the realm name text */
+/* Logo above the card, with room to breathe */
 #kc-header-wrapper {
   font-size: 0;
   line-height: 0;
   color: transparent;
-  height: 112px;
+  height: 96px;
   width: 100%;
   background: url("../img/logo.svg") center center / contain no-repeat;
-  margin: 0 auto 4px;
+  margin: 0 auto 20px;
 }
 
 /* The frosted card */
 .pf-v5-c-login__main {
   --pf-v5-c-login__main--BorderTopWidth: 0;
   --pf-v5-c-login__main--BorderTopColor: transparent;
-  background: rgba(255, 255, 255, 0.62);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  backdrop-filter: blur(16px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  border-radius: 20px;
-  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.18);
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 22px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.06);
   overflow: hidden;
+  animation: aira-rise 0.35s ease-out both;
+}
+
+@keyframes aira-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-v5-c-login__main { animation: none; }
 }
 
 .pf-v5-c-login__main-header,
 .pf-v5-c-login__main-body,
 .pf-v5-c-login__main-footer {
-  padding-left: 32px;
-  padding-right: 32px;
+  padding-left: 36px;
+  padding-right: 36px;
 }
 
 .pf-v5-c-login__main-header {
   display: block;
   border-top: 0;
-  padding-top: 32px;
+  padding-top: 34px;
+  padding-bottom: 4px;
   text-align: center;
+}
+
+#kc-page-title {
+  font-size: 1.55rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--aira-text);
+  text-align: center;
+}
+
+/* A short welcome line under the title */
+#kc-page-title::after {
+  content: "Sign in to view and upload your onboarding documents.";
+  display: block;
+  margin-top: 8px;
+  font-size: 0.86rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.4;
+  color: var(--aira-muted);
+}
+
+.pf-v5-c-login__main-body {
+  padding-top: 18px;
+  padding-bottom: 34px;
 }
 
 /* No empty footer band under the form */
@@ -71,89 +121,133 @@ body#keycloak-bg {
   display: none;
 }
 
-.pf-v5-c-login__main-body {
-  padding-bottom: 32px;
-}
-
-#kc-page-title {
-  font-size: 1.5rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--aira-text);
-  text-align: center;
-}
-
 /* Fields */
+.pf-v5-c-form__group { margin-bottom: 4px; }
+
 .pf-v5-c-form__label-text {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  color: var(--aira-text);
+  letter-spacing: 0.01em;
+  color: #334155;
 }
 
 .pf-v5-c-form-control {
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  border-radius: 10px;
   --pf-v5-c-form-control--before--BorderColor: transparent;
   --pf-v5-c-form-control--after--BorderColor: transparent;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--aira-field-border);
+  border-radius: 12px;
+  min-height: 46px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .pf-v5-c-form-control:focus-within {
   border-color: var(--aira-primary);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.2);
 }
 
 .pf-v5-c-form-control input {
   background: transparent;
   color: var(--aira-text);
   font-size: 0.95rem;
+  padding: 0 14px;
+  height: 44px;
+}
+
+/* Password field: input and the eye button form one rounded control, no divider line */
+.pf-v5-c-input-group {
+  display: flex;
+  align-items: stretch;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--aira-field-border);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pf-v5-c-input-group:focus-within {
+  border-color: var(--aira-primary);
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.2);
+}
+
+.pf-v5-c-input-group .pf-v5-c-form-control {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.pf-v5-c-input-group .pf-v5-c-form-control:focus-within {
+  box-shadow: none;
+}
+
+.pf-v5-c-button.pf-m-control {
+  background: transparent;
+  color: var(--aira-muted);
+  border: 0;
+  border-radius: 0;
+  padding: 0 14px;
+  box-shadow: none;
+}
+
+.pf-v5-c-button.pf-m-control::before,
+.pf-v5-c-button.pf-m-control::after {
+  border: 0;
+}
+
+.pf-v5-c-button.pf-m-control:hover,
+.pf-v5-c-button.pf-m-control:focus {
+  color: var(--aira-primary-dark);
+}
+
+/* Forgot password sits on the right under the password field */
+.pf-v5-c-helper-text {
+  justify-content: flex-end !important;
+  margin-top: 6px;
+}
+
+.pf-v5-c-helper-text__item-text {
+  font-size: 0.8rem;
 }
 
 /* Primary action */
+.pf-v5-c-form__actions { margin-top: 10px; }
+
 .pf-v5-c-button.pf-m-primary {
-  background: var(--aira-primary);
-  border-radius: 10px;
+  background: linear-gradient(135deg, var(--aira-primary) 0%, var(--aira-accent) 100%);
+  border: 0;
+  border-radius: 12px;
+  font-size: 0.98rem;
   font-weight: 600;
   letter-spacing: 0.01em;
-  padding: 12px 16px;
-  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.35);
-  transition: background 0.15s ease, transform 0.05s ease;
+  height: 48px;
+  padding: 0 16px;
+  box-shadow: 0 10px 24px rgba(99, 102, 241, 0.38);
+  transition: transform 0.08s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
 
 .pf-v5-c-button.pf-m-primary:hover,
 .pf-v5-c-button.pf-m-primary:focus {
-  background: var(--aira-primary-hover);
+  background: linear-gradient(135deg, var(--aira-primary-dark) 0%, var(--aira-accent) 100%);
+  box-shadow: 0 12px 28px rgba(99, 102, 241, 0.46);
 }
 
 .pf-v5-c-button.pf-m-primary:active {
   transform: translateY(1px);
 }
 
-.pf-v5-c-button.pf-m-control {
-  background: rgba(255, 255, 255, 0.85);
-  color: var(--aira-muted);
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  border-left: 0;
-  border-radius: 0 10px 10px 0;
-}
-
-.pf-v5-c-button.pf-m-control:hover,
-.pf-v5-c-button.pf-m-control:focus {
-  color: var(--aira-primary);
-}
-
 /* Links and helper text */
 .pf-v5-c-login a,
 .pf-v5-c-login a:visited {
-  color: var(--aira-primary);
+  color: var(--aira-primary-dark);
   font-weight: 500;
+  text-decoration: none;
 }
 
 .pf-v5-c-login a:hover {
-  color: var(--aira-primary-hover);
+  text-decoration: underline;
 }
 
-.pf-v5-c-helper-text__item-text,
 .pf-v5-c-login__main-footer-band {
   color: var(--aira-muted);
   font-size: 0.8rem;
@@ -161,8 +255,8 @@ body#keycloak-bg {
 
 /* Errors and notices */
 .pf-v5-c-alert.pf-m-danger,
-.pf-m-error .pf-v5-c-helper-text__item-text {
-  border-radius: 10px;
+.pf-v5-c-alert {
+  border-radius: 12px;
 }
 
 .pf-m-error .pf-v5-c-helper-text__item-text,
@@ -170,15 +264,34 @@ body#keycloak-bg {
   color: var(--aira-danger);
 }
 
-.pf-v5-c-login__main-footer {
-  padding-bottom: 28px;
+/* Trust line under the card */
+.pf-v5-c-login__container::after {
+  content: "Your documents are encrypted and visible only to your HR team.";
+  display: block;
+  width: fit-content;
+  grid-column: 1;
+  justify-self: center;
+  margin-top: 18px;
+  padding: 7px 16px;
+  text-align: center;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #1e293b;
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 14px;
+  max-width: 100%;
 }
 
-/* Small screens: the card goes full width */
+/* Small screens: the card goes nearly full width */
 @media (max-width: 480px) {
-  .pf-v5-c-login__container { padding: 12px 10px; }
+  .pf-v5-c-login__container { padding: 20px 12px; }
   .pf-v5-c-login__main-header,
   .pf-v5-c-login__main-body,
-  .pf-v5-c-login__main-footer { padding-left: 20px; padding-right: 20px; }
-  #kc-header-wrapper { height: 88px; }
+  .pf-v5-c-login__main-footer { padding-left: 22px; padding-right: 22px; }
+  .pf-v5-c-login__main-header { padding-top: 26px; }
+  #kc-header-wrapper { height: 76px; margin-bottom: 14px; }
+  #kc-page-title { font-size: 1.35rem; }
 }
